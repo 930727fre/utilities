@@ -128,6 +128,5 @@ Code + prompt 會隨我英文程度跟需求一直改（這是 tool 的重點）
 
 ## 未來構想（尚未實作）
 
-- **用 roleplay 重講過去的內容，測 disfluency 有沒有進步、抓出「學不起來」的 error**：複雜內容的破碎感（卡頓、重組句子）很大一部分來自內容規劃、不是語言能力，同內容重講第二次通常會明顯順很多。想拿這個做 before/after 比較，但不能用 freestyle 重講——沒有腳本鎖住內容順序，AI 追問方向會飄，兩次講的根本不是同一件事，比較不公平。要做的話，用某場舊 session 的逐字稿重建成固定 AI 台詞 + 中文語意提示（不是逐字腳本，只給語意，逼我重新組織英文），格式比照現有 roleplay。
-  - 更重要的動機：分辨哪些 error 是「提點一次就記得」（例如 master's degree，#0078，有信心下次會對）、哪些是「一直提醒還是一直錯」（例如 follow up with，已經在 error book 出現兩次：#0036、#0067）。重講舊內容會自然把這種 sticky error 逼出來，比單純看 error book 累積次數更直接。
+- **針對 sticky error 做開放式抽考，不用整場重講**：一開始想的是重講整場舊 session 測 before/after disfluency，後來想通沒必要——講對的部分不用重測，只有反覆復發的那幾條值得驗證有沒有真的穩固（例如 #0058 validated、#0059 during the day，兩者都在 09-18 復發過）。sticky 可以機械化定義：`first_seen_date` 很早、`last_seen_date` 卻最近才被更新（代表復發），不用人工判斷哪些卡值得測。具體怎麼出題（開放式提示？mini roleplay？跟 drill 的差別是什麼？）還沒想清楚，先記個靈感，可能再過幾十個 session 想法又會變。
   - 實作方式要走正式功能（backend endpoint + 前端按鈕，例如「重新練習這場舊 session」），不要每次靠 Claude 手動寫檔案——手動寫法沒有 UI、沒有 dedup，時間久了 `data/roleplays/` 會亂。有空的時候再排進去做。
