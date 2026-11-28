@@ -1,2 +1,8 @@
 __pycache__/
 .claude/
+
+# Live API keys dropped in-place for one-off local testing — never
+# meant to be committed. Delete the file once you're done with it;
+# gitignore only stops it from entering git, the plaintext still sits
+# on disk until removed.
+stt/keys.json

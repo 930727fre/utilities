@@ -227,6 +227,10 @@
     color: var(--text-3);
     margin-top: 4px;
   }
+  .field input[type="text"] {
+    width: 100%;
+    box-sizing: border-box;
+  }
   input[type="number"] {
     width: 100px;
     font-family: var(--mono);
@@ -238,6 +242,107 @@
     color: var(--text-1);
   }
   input[type="number"]:focus { outline: none; border-color: var(--honey); }
+
+  input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--sans);
+    font-size: 14px;
+    padding: 8px 12px;
+    background: var(--bg);
+    border: 1px solid var(--raised);
+    border-radius: 8px;
+    color: var(--text-1);
+  }
+  input[type="text"]:focus { outline: none; border-color: var(--honey); }
+  input[type="text"]::placeholder { color: var(--text-3); }
+
+  /* Lazy tab — the one card that matters is the alert: honey left
+     border makes it visually distinct from every other card the
+     instant it appears, since the whole point is "glance at it and
+     know immediately you need to respond." */
+  .lazy-trigger-row { display: flex; gap: 8px; margin-top: 4px; }
+  .lazy-alert { border-left: 3px solid var(--honey); }
+  .lazy-alert.level-maybe { border-left: 3px solid var(--text-3); }
+  .lazy-question {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-1);
+    line-height: 1.5;
+    margin-bottom: 12px;
+  }
+  .lazy-suggestions {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .lazy-suggestions li {
+    background: var(--bg);
+    border: 1px solid var(--raised);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  /* "深入分析" — on-demand, full-transcript re-answer of whatever the
+     quick/compact detection line just flagged. Hidden until a result
+     actually arrives; divider visually separates it from the quick
+     answer above so it reads as "here's the better version", not a
+     second unrelated alert. */
+  .lazy-refine-section { display: none; margin-top: 16px; }
+  .lazy-refine-section.visible { display: block; }
+  .lazy-refine-divider {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-3);
+    border-top: 1px solid var(--raised);
+    padding-top: 12px;
+    margin-bottom: 10px;
+  }
+
+  /* Technical tab — unlike Lazy's single superseded alert card, this
+     tab keeps a running, append-only list of cheat-sheet entries
+     (you're actively in the conversation, scrollback has value here
+     in a way it deliberately doesn't for Lazy). Newest on top. */
+  #tech-entries { display: flex; flex-direction: column; gap: 10px; }
+  .tech-entry {
+    background: var(--card);
+    border: 1px solid var(--raised);
+    border-left: 3px solid var(--honey);
+    border-radius: 12px;
+    padding: 16px 20px;
+  }
+  .tech-entry .question {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-1);
+    margin-bottom: 10px;
+  }
+  .tech-entry ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .tech-entry li {
+    background: var(--bg);
+    border: 1px solid var(--raised);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .tech-entry .ts {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-3);
+    margin-bottom: 6px;
+  }
 
   /* Dictate tab — click-to-record mic button + timer, same visual
      language as utilities/recorder (honey circle, morphs to a pulsing
@@ -405,7 +510,10 @@
       <button type="button" class="tab-btn active" data-tab="dictate" role="tab" aria-selected="true">Dictate</button>
       <button type="button" class="tab-btn" data-tab="single" role="tab" aria-selected="false">Fri seminar</button>
       <button type="button" class="tab-btn" data-tab="meeting" role="tab" aria-selected="false">Meeting</button>
+      <button type="button" class="tab-btn" data-tab="meeturl" role="tab" aria-selected="false">Meet 連結</button>
       <button type="button" class="tab-btn" data-tab="record" role="tab" aria-selected="false">Record</button>
+      <button type="button" class="tab-btn" data-tab="lazy" role="tab" aria-selected="false">Lazy</button>
+      <button type="button" class="tab-btn" data-tab="technical" role="tab" aria-selected="false">Technical</button>
     </div>
 
     <div class="tab-panel" data-panel="single">
@@ -492,6 +600,52 @@
       </div>
     </div>
 
+    <div class="tab-panel" data-panel="meeturl">
+      <div class="card">
+        <div class="field">
+          <label for="meeturl-url-input">Google Drive 分享連結</label>
+          <input type="text" id="meeturl-url-input" placeholder="https://drive.google.com/file/d/.../view">
+          <div class="hint-text">Google Meet 錄影預設存在主持人的 Google Drive 裡——把那個檔案的分享設定改成「知道連結的任何人」可檢視，再把連結貼這裡。伺服器直接從 Drive 下載，不經過瀏覽器，所以沒有上傳檔案大小限制。</div>
+        </div>
+
+        <div class="lang-select" role="radiogroup" aria-label="Transcription language">
+          <button type="button" data-lang="multi">Multilingual</button>
+          <button type="button" class="active" data-lang="zh-TW">中文</button>
+          <button type="button" data-lang="en">English</button>
+        </div>
+
+        <div class="field">
+          <label for="meeturl-num-speakers">Number of speakers (optional)</label>
+          <input type="number" id="meeturl-num-speakers" min="1" max="32" placeholder="auto">
+          <div class="hint-text">Leave blank to auto-detect. Set it if you know the exact count — helps separate speakers who sound similar.</div>
+        </div>
+
+        <div class="actions">
+          <button id="meeturl-transcribe-btn" class="primary" disabled>Transcribe</button>
+          <button id="meeturl-clear-btn" disabled>Clear</button>
+        </div>
+        <div class="status" id="meeturl-status"></div>
+      </div>
+
+      <div class="results" id="meeturl-results">
+        <div class="card">
+          <div class="card-header">
+            <h2>LLM Correction Prompt</h2>
+            <button class="copy-btn primary" id="meeturl-copy-prompt">Copy</button>
+          </div>
+          <textarea id="meeturl-prompt-out" class="prompt-area" readonly></textarea>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Raw Transcript</h2>
+            <button class="copy-btn" id="meeturl-copy-transcript">Copy</button>
+          </div>
+          <textarea id="meeturl-transcript-out" readonly></textarea>
+        </div>
+      </div>
+    </div>
+
     <div class="tab-panel active" data-panel="dictate">
       <div class="card">
         <div class="voice-recorder">
@@ -537,6 +691,57 @@
           <div class="empty">No recordings yet</div>
         </div>
       </div>
+    </div>
+
+    <div class="tab-panel" data-panel="lazy">
+      <div class="card">
+        <div class="actions">
+          <button id="lazy-toggle-btn" class="primary">開始監聽</button>
+        </div>
+        <div class="status" id="lazy-status"></div>
+        <div class="status" id="lazy-topic"></div>
+
+        <div class="field">
+          <label for="lazy-hint">手動觸發（覺得剛剛被叫到，可選填想表達的意思）</label>
+          <div class="lazy-trigger-row">
+            <input type="text" id="lazy-hint" placeholder="例如：進度大致上軌道（留空也可以）">
+            <button id="lazy-trigger-btn" disabled>問我了嗎？</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="results" id="lazy-results">
+        <div class="card lazy-alert" id="lazy-alert-card">
+          <div class="card-header">
+            <h2 id="lazy-alert-title">❓ 偵測到問題</h2>
+          </div>
+          <div class="lazy-question" id="lazy-question"></div>
+          <ul class="lazy-suggestions" id="lazy-suggestions"></ul>
+
+          <div class="actions">
+            <button id="lazy-refine-btn" disabled>🔄 重新分析</button>
+          </div>
+          <div class="status" id="lazy-refine-status"></div>
+
+          <div class="lazy-refine-section" id="lazy-refine-section">
+            <div class="lazy-refine-divider">更完整的版本</div>
+            <div class="lazy-question" id="lazy-refine-question"></div>
+            <ul class="lazy-suggestions" id="lazy-refine-suggestions"></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-panel" data-panel="technical">
+      <div class="card">
+        <div class="actions">
+          <button id="tech-toggle-btn" class="primary">開始監聽</button>
+          <button id="tech-trigger-btn" disabled>手動處理</button>
+        </div>
+        <div class="status" id="tech-status"></div>
+      </div>
+
+      <div id="tech-entries"></div>
     </div>
   </div>
 
@@ -603,6 +808,35 @@
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  // Shared by Record and Lazy — both need raw mic/display-media PCM
+  // converted to 16-bit int and resampled to a fixed rate (Record for
+  // its MP3 encoder, Lazy for ElevenLabs' realtime endpoint). Hoisted
+  // out of a single panel's closure once a second consumer showed up.
+  function floatTo16BitPCM(float32) {
+    const out = new Int16Array(float32.length);
+    for (let i = 0; i < float32.length; i++) {
+      const s = Math.max(-1, Math.min(1, float32[i]));
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+    }
+    return out;
+  }
+
+  function downsampleTo(buffer, fromRate, toRate) {
+    if (fromRate === toRate) return buffer;
+    const ratio = fromRate / toRate;
+    const newLen = Math.floor(buffer.length / ratio);
+    const out = new Float32Array(newLen);
+    let pos = 0;
+    for (let i = 0; i < newLen; i++) {
+      const next = Math.floor((i + 1) * ratio);
+      let sum = 0, count = 0;
+      for (let j = pos; j < next && j < buffer.length; j++) { sum += buffer[j]; count++; }
+      out[i] = count > 0 ? sum / count : 0;
+      pos = next;
+    }
+    return out;
   }
 
   // Server always resolves "multi" to a concrete zh-TW/en bucket (see
@@ -752,6 +986,124 @@
     renderResults: setupResultsPanel('meeting'),
     extraFields: (form) => {
       const raw = document.getElementById('meeting-num-speakers').value.trim();
+      if (raw !== '') form.append('num_speakers', raw);
+    },
+  });
+
+  // ── Meet 連結 tab: a Google Drive share link instead of a file —
+  // the server downloads it directly (see /transcribe-meet-url in
+  // server.py), so this panel has no drop-zone/file-input at all.
+  // Structurally like setupUploadPanel (lang-select, status, same
+  // results shape) but simple enough not to share that function —
+  // no drag/drop, no file object, "has a non-empty URL" is the whole
+  // enable/disable gate for Transcribe.
+  function setupUrlPanel({ prefix, endpoint, extraFields, renderResults }) {
+    const urlInput = document.getElementById(`${prefix}-url-input`);
+    const transcribeBtn = document.getElementById(`${prefix}-transcribe-btn`);
+    const clearBtn = document.getElementById(`${prefix}-clear-btn`);
+    const statusEl = document.getElementById(`${prefix}-status`);
+    const panel = document.querySelector(`.tab-panel[data-panel="${prefix}"]`);
+    const langButtons = panel.querySelectorAll('.lang-select button');
+
+    let currentLang = 'zh-TW';
+    langButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        langButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentLang = btn.dataset.lang;
+      });
+    });
+
+    function setStatus(text, cls = '') {
+      statusEl.textContent = text;
+      statusEl.className = 'status' + (cls ? ' ' + cls : '');
+    }
+
+    function syncButtons() {
+      const hasUrl = urlInput.value.trim() !== '';
+      transcribeBtn.disabled = !hasUrl;
+      clearBtn.disabled = !hasUrl;
+    }
+    urlInput.addEventListener('input', syncButtons);
+
+    clearBtn.addEventListener('click', () => {
+      urlInput.value = '';
+      syncButtons();
+      transcribeBtn.classList.add('primary');
+      transcribeBtn.textContent = 'Transcribe';
+      setStatus('');
+    });
+
+    transcribeBtn.addEventListener('click', async () => {
+      const url = urlInput.value.trim();
+      if (!url) return;
+      transcribeBtn.disabled = true;
+      clearBtn.disabled = true;
+      setStatus('開始處理…', 'working');
+
+      try {
+        const form = new FormData();
+        form.append('url', url);
+        form.append('language', currentLang);
+        if (extraFields) extraFields(form);
+        const res = await fetch(endpoint, { method: 'POST', body: form });
+        if (!res.ok) {
+          // Only pre-stream validation (bad language/url/etc.) lands
+          // here — once the body starts streaming the response is
+          // already 200, and failures show up as a "type":"error"
+          // line instead (see the loop below).
+          let msg;
+          try { msg = (await res.json()).detail; } catch { msg = await res.text(); }
+          throw new Error(msg || ('HTTP ' + res.status));
+        }
+
+        // Backend streams newline-delimited JSON status/error/done
+        // events (see /transcribe-meet-url in server.py) — download
+        // and transcription both take real minutes on a full
+        // recording, so a single unchanging "working" message would
+        // sit there the whole time; this surfaces which stage it's
+        // actually in without needing byte-level progress math.
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        let doneEvent = null;
+        while (true) {
+          const { value, done: streamDone } = await reader.read();
+          if (streamDone) break;
+          buf += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, idx);
+            buf = buf.slice(idx + 1);
+            if (!line.trim()) continue;
+            const evt = JSON.parse(line);
+            if (evt.type === 'status') setStatus(evt.text, 'working');
+            else if (evt.type === 'error') throw new Error(evt.text);
+            else if (evt.type === 'done') doneEvent = evt;
+          }
+        }
+        if (!doneEvent) throw new Error('連線中斷，沒有收到完整結果');
+
+        renderResults(doneEvent);
+        transcribeBtn.classList.remove('primary');
+        transcribeBtn.textContent = 'Transcribe again';
+        const langNote = doneEvent.detected_language ? ` (${langDisplayName(doneEvent.detected_language)})` : '';
+        setStatus(`Done.${langNote} ${doneEvent.transcript.length} chars transcribed.`);
+      } catch (err) {
+        console.error(err);
+        setStatus('Failed: ' + (err.message || err), 'error');
+      } finally {
+        syncButtons();
+      }
+    });
+  }
+
+  setupUrlPanel({
+    prefix: 'meeturl',
+    endpoint: '/transcribe-meet-url',
+    renderResults: setupResultsPanel('meeturl'),
+    extraFields: (form) => {
+      const raw = document.getElementById('meeturl-num-speakers').value.trim();
       if (raw !== '') form.append('num_speakers', raw);
     },
   });
@@ -1043,31 +1395,6 @@
       waveHistory = new Array(WAVE_BARS).fill(0);
     }
 
-    function floatTo16BitPCM(float32) {
-      const out = new Int16Array(float32.length);
-      for (let i = 0; i < float32.length; i++) {
-        const s = Math.max(-1, Math.min(1, float32[i]));
-        out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-      }
-      return out;
-    }
-
-    function downsampleTo(buffer, fromRate, toRate) {
-      if (fromRate === toRate) return buffer;
-      const ratio = fromRate / toRate;
-      const newLen = Math.floor(buffer.length / ratio);
-      const out = new Float32Array(newLen);
-      let pos = 0;
-      for (let i = 0; i < newLen; i++) {
-        const next = Math.floor((i + 1) * ratio);
-        let sum = 0, count = 0;
-        for (let j = pos; j < next && j < buffer.length; j++) { sum += buffer[j]; count++; }
-        out[i] = count > 0 ? sum / count : 0;
-        pos = next;
-      }
-      return out;
-    }
-
     async function startRecording() {
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -1223,6 +1550,345 @@
   }
 
   setupRecordPanel();
+
+  // ── Lazy tab: share a meeting tab's audio (getDisplayMedia, not a
+  // mic) → stream PCM16 over our own WebSocket to the backend, which
+  // relays to ElevenLabs realtime STT + runs the Claude Haiku judge
+  // (see lazy_assistant.py). We only ever render the alert card +
+  // a status/topic line — no live transcript view, by design: the
+  // point is to NOT have to watch this tab. ───────────────────────────
+  function setupLazyPanel() {
+    const toggleBtn = document.getElementById('lazy-toggle-btn');
+    const triggerBtn = document.getElementById('lazy-trigger-btn');
+    const hintInput = document.getElementById('lazy-hint');
+    const statusEl = document.getElementById('lazy-status');
+    const topicEl = document.getElementById('lazy-topic');
+    const results = document.getElementById('lazy-results');
+    const alertCardEl = document.getElementById('lazy-alert-card');
+    const alertTitleEl = document.getElementById('lazy-alert-title');
+    const questionEl = document.getElementById('lazy-question');
+    const suggestionsEl = document.getElementById('lazy-suggestions');
+    const refineBtn = document.getElementById('lazy-refine-btn');
+    const refineStatusEl = document.getElementById('lazy-refine-status');
+    const refineSectionEl = document.getElementById('lazy-refine-section');
+    const refineQuestionEl = document.getElementById('lazy-refine-question');
+    const refineSuggestionsEl = document.getElementById('lazy-refine-suggestions');
+
+    function setStatus(text, cls = '') {
+      statusEl.textContent = text;
+      statusEl.className = 'status' + (cls ? ' ' + cls : '');
+    }
+
+    const TARGET_RATE = 16000; // must match lazy_assistant.SAMPLE_RATE server-side
+    let displayStream = null;
+    let audioContext = null;
+    let sourceNode = null;
+    let processorNode = null;
+    let ws = null;
+    let isListening = false;
+    // Tracks whatever alert is CURRENTLY displayed — both to let the
+    // "重新分析" button reference it explicitly (rather than trusting
+    // server-side state that may have moved on), and to drop a
+    // refine_status/refine_result that arrives late for an alert
+    // that's since been superseded by a newer one.
+    let currentAlertSeq = null;
+    let currentQuestion = '';
+
+    function wsUrl() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${proto}//${location.host}/ws/lazy`;
+    }
+
+    function renderAlert(data) {
+      currentAlertSeq = data.seq;
+      currentQuestion = data.question || '';
+      refineBtn.disabled = false;
+
+      const isMaybe = data.level === 'maybe';
+      alertCardEl.classList.toggle('level-maybe', isMaybe);
+      alertTitleEl.textContent = isMaybe ? '🤔 偵測到問題（不太確定）' : '❓ 偵測到問題';
+      questionEl.textContent = data.question || '（沒有明確問題）';
+      suggestionsEl.innerHTML = '';
+      (data.suggestions || []).forEach((s) => {
+        const li = document.createElement('li');
+        li.textContent = s;
+        suggestionsEl.appendChild(li);
+      });
+      results.classList.add('visible');
+      // A new alert supersedes whatever was refined for the previous
+      // one — don't leave a stale "更完整的版本" sitting under a
+      // question it no longer corresponds to. The accurate pass for
+      // THIS alert auto-fires server-side and will populate this
+      // section again moments later.
+      refineSectionEl.classList.remove('visible');
+      refineStatusEl.textContent = '';
+    }
+
+    function handleRefineStatus(data) {
+      if (data.seq !== currentAlertSeq) return; // stale — a newer alert is on screen now
+      refineStatusEl.textContent = data.text;
+      refineStatusEl.className = 'status' + (data.cls ? ' ' + data.cls : '');
+    }
+
+    function renderRefineResult(data) {
+      if (data.seq !== currentAlertSeq) return; // stale — a newer alert is on screen now
+      refineQuestionEl.textContent = data.question || '（沒有明確問題）';
+      refineSuggestionsEl.innerHTML = '';
+      (data.suggestions || []).forEach((s) => {
+        const li = document.createElement('li');
+        li.textContent = s;
+        refineSuggestionsEl.appendChild(li);
+      });
+      refineSectionEl.classList.add('visible');
+      refineStatusEl.textContent = '';
+    }
+
+    function stopListening(reason) {
+      isListening = false;
+      toggleBtn.textContent = '開始監聽';
+      toggleBtn.classList.add('primary');
+      triggerBtn.disabled = true;
+      refineBtn.disabled = true;
+      currentAlertSeq = null;
+      currentQuestion = '';
+      if (processorNode) { processorNode.disconnect(); processorNode.onaudioprocess = null; }
+      if (sourceNode) sourceNode.disconnect();
+      if (audioContext) audioContext.close();
+      if (displayStream) displayStream.getTracks().forEach((t) => t.stop());
+      if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+      ws = null;
+      audioContext = null;
+      sourceNode = null;
+      processorNode = null;
+      displayStream = null;
+      setStatus(reason || '已停止');
+    }
+
+    async function startListening() {
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        setStatus('這個瀏覽器不支援分享分頁音訊（建議用 Chrome/Edge 桌面版）', 'error');
+        return;
+      }
+      try {
+        displayStream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+      } catch (err) {
+        console.error(err);
+        setStatus('沒有取得分享畫面權限', 'error');
+        return;
+      }
+      const audioTracks = displayStream.getAudioTracks();
+      if (audioTracks.length === 0) {
+        displayStream.getTracks().forEach((t) => t.stop());
+        displayStream = null;
+        setStatus('分享時沒有勾選「分享音訊」，請重新開始並勾選', 'error');
+        return;
+      }
+      // Don't need the video half of the share — drop it immediately.
+      displayStream.getVideoTracks().forEach((t) => t.stop());
+
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      sourceNode = audioContext.createMediaStreamSource(displayStream);
+      processorNode = audioContext.createScriptProcessor(4096, 1, 1);
+
+      ws = new WebSocket(wsUrl());
+      ws.onopen = () => setStatus('連線中…', 'working');
+      ws.onmessage = (ev) => {
+        let data;
+        try { data = JSON.parse(ev.data); } catch { return; }
+        if (data.type === 'status') setStatus(data.text, data.cls || '');
+        else if (data.type === 'error') setStatus(data.text, 'error');
+        else if (data.type === 'topic') topicEl.textContent = '📌 ' + data.topic;
+        else if (data.type === 'alert') renderAlert(data);
+        else if (data.type === 'refine_status') handleRefineStatus(data);
+        else if (data.type === 'refine_result') renderRefineResult(data);
+      };
+      ws.onerror = () => setStatus('連線錯誤', 'error');
+      ws.onclose = () => { if (isListening) stopListening('連線已關閉'); };
+
+      processorNode.onaudioprocess = (e) => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        const ch = e.inputBuffer.getChannelData(0);
+        const resampled = downsampleTo(ch, audioContext.sampleRate, TARGET_RATE);
+        const pcm16 = floatTo16BitPCM(resampled);
+        ws.send(pcm16.buffer);
+      };
+
+      sourceNode.connect(processorNode);
+      processorNode.connect(audioContext.destination);
+
+      // If the user stops sharing from Chrome's own "Stop sharing" bar
+      // instead of our button, catch that and clean up the same way.
+      audioTracks[0].addEventListener('ended', () => stopListening('已停止分享'));
+
+      isListening = true;
+      toggleBtn.textContent = '停止監聽';
+      toggleBtn.classList.remove('primary');
+      triggerBtn.disabled = false;
+      results.classList.remove('visible');
+      topicEl.textContent = '';
+      setStatus('準備中…', 'working');
+    }
+
+    toggleBtn.addEventListener('click', () => {
+      if (isListening) stopListening();
+      else startListening();
+    });
+
+    triggerBtn.addEventListener('click', () => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: 'manual_trigger', hint: hintInput.value.trim() }));
+      hintInput.value = '';
+    });
+
+    refineBtn.addEventListener('click', () => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      if (currentAlertSeq === null || !currentQuestion) return;
+      ws.send(JSON.stringify({ type: 'refine', seq: currentAlertSeq, question: currentQuestion }));
+    });
+  }
+
+  setupLazyPanel();
+
+  // ── Technical tab: same tab-audio-share capture as Lazy, but
+  // single-line backend (no detect/refine split — see
+  // technical_assistant.py) and an append-only list instead of a
+  // single superseded alert card, since you're actively in the
+  // conversation and want scrollback. ─────────────────────────────────
+  function setupTechnicalPanel() {
+    const toggleBtn = document.getElementById('tech-toggle-btn');
+    const triggerBtn = document.getElementById('tech-trigger-btn');
+    const statusEl = document.getElementById('tech-status');
+    const entriesEl = document.getElementById('tech-entries');
+
+    function setStatus(text, cls = '') {
+      statusEl.textContent = text;
+      statusEl.className = 'status' + (cls ? ' ' + cls : '');
+    }
+
+    const TARGET_RATE = 16000; // must match technical_assistant.SAMPLE_RATE server-side
+    let displayStream = null;
+    let audioContext = null;
+    let sourceNode = null;
+    let processorNode = null;
+    let ws = null;
+    let isListening = false;
+
+    function wsUrl() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${proto}//${location.host}/ws/technical`;
+    }
+
+    // One entry per manual-trigger press — no auto-fire on the
+    // backend anymore (see technical_assistant.py), so there's no
+    // near-duplicate flood to collapse here. Every press is a
+    // deliberate ask, so every result gets its own card.
+    function addEntry(data) {
+      const card = document.createElement('div');
+      card.className = 'tech-entry';
+      const ts = document.createElement('div');
+      ts.className = 'ts';
+      ts.textContent = new Date().toLocaleTimeString();
+      const q = document.createElement('div');
+      q.className = 'question';
+      q.textContent = data.question || '（沒有明確問題）';
+      const ul = document.createElement('ul');
+      (data.points || []).forEach((p) => {
+        const li = document.createElement('li');
+        li.textContent = p;
+        ul.appendChild(li);
+      });
+      card.appendChild(ts);
+      card.appendChild(q);
+      card.appendChild(ul);
+      entriesEl.prepend(card); // newest on top
+    }
+
+    function stopListening(reason) {
+      isListening = false;
+      toggleBtn.textContent = '開始監聽';
+      toggleBtn.classList.add('primary');
+      triggerBtn.disabled = true;
+      if (processorNode) { processorNode.disconnect(); processorNode.onaudioprocess = null; }
+      if (sourceNode) sourceNode.disconnect();
+      if (audioContext) audioContext.close();
+      if (displayStream) displayStream.getTracks().forEach((t) => t.stop());
+      if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+      ws = null;
+      audioContext = null;
+      sourceNode = null;
+      processorNode = null;
+      displayStream = null;
+      setStatus(reason || '已停止');
+    }
+
+    async function startListening() {
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        setStatus('這個瀏覽器不支援分享分頁音訊（建議用 Chrome/Edge 桌面版）', 'error');
+        return;
+      }
+      try {
+        displayStream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+      } catch (err) {
+        console.error(err);
+        setStatus('沒有取得分享畫面權限', 'error');
+        return;
+      }
+      const audioTracks = displayStream.getAudioTracks();
+      if (audioTracks.length === 0) {
+        displayStream.getTracks().forEach((t) => t.stop());
+        displayStream = null;
+        setStatus('分享時沒有勾選「分享音訊」，請重新開始並勾選', 'error');
+        return;
+      }
+      displayStream.getVideoTracks().forEach((t) => t.stop());
+
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      sourceNode = audioContext.createMediaStreamSource(displayStream);
+      processorNode = audioContext.createScriptProcessor(4096, 1, 1);
+
+      ws = new WebSocket(wsUrl());
+      ws.onopen = () => setStatus('連線中…', 'working');
+      ws.onmessage = (ev) => {
+        let data;
+        try { data = JSON.parse(ev.data); } catch { return; }
+        if (data.type === 'status') setStatus(data.text, data.cls || '');
+        else if (data.type === 'error') setStatus(data.text, 'error');
+        else if (data.type === 'entry') addEntry(data);
+      };
+      ws.onerror = () => setStatus('連線錯誤', 'error');
+      ws.onclose = () => { if (isListening) stopListening('連線已關閉'); };
+
+      processorNode.onaudioprocess = (e) => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        const ch = e.inputBuffer.getChannelData(0);
+        const resampled = downsampleTo(ch, audioContext.sampleRate, TARGET_RATE);
+        const pcm16 = floatTo16BitPCM(resampled);
+        ws.send(pcm16.buffer);
+      };
+
+      sourceNode.connect(processorNode);
+      processorNode.connect(audioContext.destination);
+      audioTracks[0].addEventListener('ended', () => stopListening('已停止分享'));
+
+      isListening = true;
+      toggleBtn.textContent = '停止監聽';
+      toggleBtn.classList.remove('primary');
+      triggerBtn.disabled = false;
+      setStatus('準備中…', 'working');
+    }
+
+    toggleBtn.addEventListener('click', () => {
+      if (isListening) stopListening();
+      else startListening();
+    });
+
+    triggerBtn.addEventListener('click', () => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: 'manual_trigger' }));
+    });
+  }
+
+  setupTechnicalPanel();
 })();
 </script>
 </body>

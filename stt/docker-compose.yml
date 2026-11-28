@@ -5,6 +5,48 @@ services:
     restart: unless-stopped
     environment:
       - ELEVENLABS_API_KEY=${ELEVENLABS_API_KEY:?ELEVENLABS_API_KEY not exported in shell — get one at https://elevenlabs.io/app/settings/api-keys}
+      # Lazy tab only — Claude Haiku judges whether the live meeting
+      # transcript just addressed the user, via the same prompt as the
+      # original ref.py CLI tool this tab absorbed.
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY not exported in shell}
+      # Optional, Lazy tab only. The real defaults live HERE in the
+      # `:-fallback` itself, not just in lazy_assistant.py's
+      # os.environ.get() second arg — compose always forwards these
+      # keys into the container once they're listed (even as an empty
+      # string if the host shell never exported them), and Python's
+      # os.environ.get(key, default) only falls back on a MISSING key,
+      # not a present-but-empty one. Relying solely on the Python-side
+      # default meant these silently resolved to empty whenever you
+      # didn't bother exporting them — i.e. basically always, since
+      # they're documented as optional. Shell `:-` semantics (fall
+      # back on unset OR empty) fix that at the compose layer; the
+      # os.environ.get() defaults in lazy_assistant.py stay as a
+      # second line of defense for running the server without this
+      # compose file at all (bare uvicorn, etc).
+      - LAZY_MY_NAMES=${LAZY_MY_NAMES:-翔鈞}
+      - LAZY_MY_CONTEXT=${LAZY_MY_CONTEXT:-我負責的是後端工程。}
+      # Keyterm-prompting bias list for ElevenLabs realtime (+20% cost
+      # while Lazy is listening). Comma-separated, max 50 terms / 20
+      # chars each per ElevenLabs' own limit.
+      - LAZY_KEYTERMS=${LAZY_KEYTERMS:-readii,翔鈞,柏儒,家瑋}
+      # Per-line Claude model override. Defaults: detect=Haiku (speed
+      # — the speculative-partial fast path exists specifically to
+      # shave latency, don't work against it), refine=Sonnet (fires a
+      # few seconds after the fast answer regardless, so no latency
+      # cost to the upgrade; quality bump is the whole point of
+      # having a separate accurate pass), compress=Sonnet (runs
+      # unattended on a 5-min timer, nobody's waiting on it, better
+      # summaries are free upside). See lazy_assistant.py's comment
+      # above these constants for more. Valid values at time of
+      # writing: claude-haiku-5-5 / claude-sonnet-5-5 / claude-opus-5-5.
+      - LAZY_DETECT_MODEL=${LAZY_DETECT_MODEL:-claude-haiku-5-5}
+      - LAZY_REFINE_MODEL=${LAZY_REFINE_MODEL:-claude-sonnet-5-5}
+      - LAZY_COMPRESS_MODEL=${LAZY_COMPRESS_MODEL:-claude-sonnet-5-5}
+      # Technical tab only — single-pass model (no detect/refine split
+      # there, see technical_assistant.py), defaults to Sonnet since
+      # quality is the entire point (no separate cheap classification
+      # step to protect by keeping this on Haiku).
+      - TECH_MODEL=${TECH_MODEL:-claude-sonnet-5-5}
     networks:
       - default
       - my_network

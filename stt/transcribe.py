@@ -3,6 +3,7 @@
 # dependencies = [
 #     "elevenlabs>=2.0.0",
 #     "opencc-python-reimplemented>=0.1.7",
+#     "httpx>=0.27",
 # ]
 # ///
 """ElevenLabs Scribe v2 講者分離 + 轉錄 + LLM 錯字修正 prompt 產生器。
@@ -51,10 +52,37 @@ import os
 import re
 import sys
 
+import httpx
 from elevenlabs import ElevenLabs
 from opencc import OpenCC
 
 STT_MODEL = "scribe_v2"
+
+# Shared keyterms gist, user-maintained — every tab that biases
+# ElevenLabs recognition toward specific proper nouns (Meeting's batch
+# upload, Lazy/Technical's realtime sessions) fetches this live instead
+# of baking the list into code or compose env vars, so editing the gist
+# takes effect immediately, no redeploy needed.
+KEYTERMS_GIST_URL = (
+    "https://gist.githubusercontent.com/930727fre/195822065a6e78f76ab2c91b95c04308"
+    "/raw/4fd13bdf52392632544c469923cd560be08ca303/keyterms.json"
+)
+
+
+async def fetch_gist_keyterms(key: str = "common") -> list[str]:
+    """Fetch KEYTERMS_GIST_URL live and return the list under `key`
+    ("common" — the gist's only list right now). Empty list on any
+    fetch/parse failure (bad network, gist edited into invalid JSON,
+    etc.) so callers degrade to whatever keyterms they already have
+    rather than breaking transcription over a side feature."""
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            resp = await client.get(KEYTERMS_GIST_URL)
+            resp.raise_for_status()
+            terms = resp.json().get(key) or []
+        return [t.strip() for t in terms if isinstance(t, str) and t.strip()]
+    except Exception:
+        return []
 
 # Sentinel meaning "let Scribe auto-detect the language" — omit
 # `language_code` from the API call, resolve afterwards from
@@ -84,7 +112,7 @@ LANGUAGES = {
 _S2T = OpenCC("s2t")
 
 
-def _traditionalize(text: str) -> str:
+def traditionalize(text: str) -> str:
     """Force any Han characters in `text` to Traditional via OpenCC
     (s2t). Safe to call unconditionally on any text, any language,
     any mix — the conversion table only touches Han characters; Latin
@@ -132,6 +160,7 @@ def get_diarized_transcript(
     language: str = DEFAULT_LANGUAGE,
     num_speakers: int | None = None,
     filename: str = "audio.m4a",
+    keyterms: list[str] | None = None,
 ) -> tuple[str, str]:
     """Transcribe `audio_bytes` with speaker diarization, return
     `(transcript, resolved_language)`. `transcript` is a
@@ -152,6 +181,14 @@ def get_diarized_transcript(
     extension costs nothing and removes one variable if something
     ever goes wrong container-wise. Default is a harmless placeholder
     for callers (e.g. tests) that don't care.
+
+    `keyterms`: optional proper-noun/jargon bias list for Scribe's
+    batch endpoint (up to 1000 terms, 50 chars each per ElevenLabs'
+    docs — the realtime endpoint lazy_assistant.py/
+    technical_assistant.py use is capped at 50). None/empty = no bias,
+    same as today. Currently only wired up for the Meeting tab's
+    endpoint in server.py — see that file for where the term list
+    actually comes from.
     """
     if not os.getenv("ELEVENLABS_API_KEY"):
         raise RuntimeError("找不到 ELEVENLABS_API_KEY，請先設定環境變數。")
@@ -178,6 +215,8 @@ def get_diarized_transcript(
         kwargs["language_code"] = LANGUAGES[language]["api_code"]
     if num_speakers is not None:
         kwargs["num_speakers"] = num_speakers
+    if keyterms:
+        kwargs["keyterms"] = keyterms
     response = client.speech_to_text.convert(**kwargs)
 
     resolved = _resolve_effective_language(language, getattr(response, "language_code", None))
@@ -215,7 +254,7 @@ def get_diarized_transcript(
         lines.append(f"[{speaker_label} {current_speaker_display}] {''.join(current_text)}")
 
     transcript = "\n".join(lines)
-    return _traditionalize(transcript), resolved
+    return traditionalize(transcript), resolved
 
 
 def get_plain_transcript(
@@ -253,7 +292,7 @@ def get_plain_transcript(
     response = client.speech_to_text.convert(**kwargs)
 
     resolved = _resolve_effective_language(language, getattr(response, "language_code", None))
-    return _traditionalize(response.text), resolved
+    return traditionalize(response.text), resolved
 
 
 def build_correction_prompt(transcript: str, language: str = "zh-TW") -> str:
