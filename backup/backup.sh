@@ -5,12 +5,10 @@ DATE=$(TZ=Asia/Taipei date +%Y-%m-%d)
 START=$(date +%s)
 STEP="init"
 
-notify() {
-    # jq @uri handles emoji + newline + special chars correctly. Alternative
-    # would be hand-encoding \n as %0A and spaces as + like before, but that
-    # breaks the moment we want UTF-8 characters (✅❌⚠️) in the message.
-    ENCODED=$(printf '%s' "$1" | jq -sRr @uri)
-    wget -qO- "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage?chat_id=${TELEGRAM_CHAT_ID}&text=${ENCODED}" > /dev/null || true
+# healthchecks.io ping: "/start", "/fail", or "" for success. The body
+# shows up in the check's event log. Never fails the backup itself.
+ping_hc() {
+    wget -q -T 10 -O /dev/null --post-data="$2" "${UTILITIES_BACKUP_HEALTHCHECKS_URL}$1" || true
 }
 
 # Retry helper for `restic backup` — MEGA (and occasionally NAS) will
@@ -39,22 +37,16 @@ retry_restic_backup() {
     done
 }
 
-# Format: {emoji} | Backup | {details}
-# Matches the homelab/disk-watchdog + homelab/transcribe notifier
-# convention so all self-host notifications look uniform in the Telegram
-# feed. Multi-line detail (NAS/MEGA tool lists, check status) follows on
-# subsequent lines below the standard header.
-#
-# On failure, tail the last few lines of /var/log/backup.log (populated
-# by cron's `>> /var/log/backup.log 2>&1` redirect) so the Telegram
-# message carries the actual restic / rclone error, not just the step
-# name. Manual runs (no cron redirect, no log file) fall back to just
-# the step name — user sees the error live in stdout anyway.
+# On failure, send the tail of /var/log/backup.log (written by cron's
+# redirect) so the event carries the actual restic / rclone error.
+# Manual runs have no log file and send just the step name.
 trap '
     LOG_TAIL=$(tail -8 /var/log/backup.log 2>/dev/null | tail -c 2000)
-    notify "❌ | Backup | FAILED at ${STEP}${LOG_TAIL:+
+    ping_hc /fail "FAILED at ${STEP}${LOG_TAIL:+
 ${LOG_TAIL}}"
 ' EXIT
+
+ping_hc /start ""
 
 echo "[$(date)] Starting backup for tools: ${TOOLS}"
 echo "[$(date)] NAS  repo: ${RESTIC_REPOSITORY_NAS}"
@@ -63,7 +55,7 @@ echo "[$(date)] MEGA repo: ${RESTIC_REPOSITORY_MEGA} (excluding: ${MEGA_EXCLUDE:
 # NOTE: repo init is NOT done here — it's a separate one-time setup
 # step via ./init-repos.sh. Previously this script auto-inited on any
 # `restic snapshots` failure, but that conflated "repo missing" with
-# "backend unreachable" — a transient NAS timeout during the 04:00
+# "backend unreachable" — a transient NAS timeout during the 07:00
 # tick would trigger a spurious init that then also timed out,
 # waking the user for something self-healing. If a repo is legitimately
 # missing now, the per-tool `restic backup` calls below fail cleanly at
@@ -271,14 +263,14 @@ echo "[$(date)] rclone copy /secrets/ → mega:secrets/ ..."
 rclone copy /secrets/ mega:secrets/ --exclude ".*"
 
 # SECRETS_COUNT reports the number of user-dropped blobs (excluding
-# the .par2 sidecars this container manages). Keeps the Telegram
+# the .par2 sidecars this container manages). Keeps the ping
 # summary matching what the user sees in the folder.
 SECRETS_COUNT=$(find /secrets -maxdepth 1 -type f ! -name '.*' ! -name '*.par2' 2>/dev/null | wc -l)
 
 # ── Weekly full integrity check (Sundays) ───────────────────────────
 # One unified verify cadence: every Sunday, fully verify both restic
 # repos AND both secrets mirrors. No monthly/subset split —
-# bandwidth is not the constraint here (04:00, home broadband, no
+# bandwidth is not the constraint here (07:00, home broadband, no
 # quota concerns on either backend), simpler is better.
 #
 # restic check --read-data: downloads and decrypts every pack file,
@@ -288,7 +280,7 @@ SECRETS_COUNT=$(find /secrets -maxdepth 1 -type f ! -name '.*' ! -name '*.par2' 
 # byte-compares against the local /secrets/ tree → catches any bit-
 # rot on either tier.
 #
-# Failures bubble to the outer EXIT trap → Telegram "Backup FAILED at
+# Failures bubble to the outer EXIT trap → /fail ping "FAILED at
 # {step}" so you notice the same way you notice a failed backup.
 CHECK_STATUS=""
 if [ "$(date +%u)" = "7" ]; then
@@ -324,11 +316,8 @@ fi
 
 ELAPSED=$(( $(date +%s) - START ))
 
-# ── Telegram summary ────────────────────────────────────────────────
-# jq @uri in notify() handles encoding — this string is authored as
-# plain UTF-8 with actual newlines. Header follows the homelab
-# {emoji} | {Service} | {details} convention.
-MSG="✅ | Backup | ${ELAPSED}s
+# ── Success ping ────────────────────────────────────────────────────
+MSG="OK in ${ELAPSED}s
 NAS:  ${NAS_TOOLS_DONE}
 MEGA: ${MEGA_TOOLS_DONE}"
 [ -n "$MEGA_TOOLS_SKIPPED" ] && MSG="${MSG} (skipped ${MEGA_TOOLS_SKIPPED})"
@@ -338,6 +327,6 @@ Secrets: ${SECRETS_COUNT} file(s) pushed"
 ${CHECK_STATUS}"
 
 trap - EXIT
-notify "$MSG"
+ping_hc "" "$MSG"
 
 echo "[$(date)] Done"

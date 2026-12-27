@@ -1,6 +1,6 @@
 # backup
 
-Daily backup at 04:00 Asia/Taipei, fanning out to **two independent offsite tiers** — `nas:` (friend's Tailscale WebDAV) and `mega:` (mega.nz free tier, 50 GB). Two branches inside one container:
+Daily backup at 07:00 Asia/Taipei, fanning out to **two independent offsite tiers** — `nas:` (friend's Tailscale WebDAV) and `mega:` (mega.nz free tier, 50 GB). Two branches inside one container:
 
 ### Branch 1 — restic (tool data)
 
@@ -42,7 +42,7 @@ Every Sunday, tacked onto the end of the daily tick — no separate cron entry:
 - `rclone check --download` on secrets against both tiers: fetches every remote blob, byte-compares against local → catches cross-tier divergence at either tier.
 - `par2 verify` on each local secrets blob: catches drift from the original state even when both tiers agree byte-wise (silently synchronized rot). rclone check answers "are the copies still in sync"; par2 answers "is the copy still what we saved."
 
-One unified weekly cadence, no monthly/subset split — bandwidth isn't the constraint (04:00, home broadband, no quota concerns), simpler is better. Failures bubble to the outer trap → Telegram `❌ | Backup | FAILED at {step}`.
+One unified weekly cadence, no monthly/subset split — bandwidth isn't the constraint (07:00, home broadband, no quota concerns), simpler is better. Failures bubble to the outer trap → healthchecks.io `/fail` ping with the step name and log tail.
 
 Manual quarterly restore drill is still worth doing on top: pick a tool via `./restore.sh` (or a secrets blob), verify the restored bytes are actually usable end-to-end. `./restore.sh` Kind 2 pulls sidecars automatically and runs `par2 repair` on the downloaded copy, so a mildly-rotted blob on one tier auto-heals during recovery.
 
@@ -116,6 +116,12 @@ Then export in shell before `docker compose up`:
 export RESTIC_PASSWORD='<the value from Bitwarden>'
 ```
 
+## Setup — healthchecks.io
+
+One check covers every day, Sundays included. Cron schedule `0 7 * * *`, timezone `Asia/Taipei`. The script pings `/start`, then either success (with the per-tier summary as body) or `/fail` (step name + log tail). A missed run (host off, container down) alerts too.
+
+Grace time must exceed the longest run: Sunday's full verify downloads both repos, so it takes far longer than a weekday run.
+
 ## Setup — one-time repo init
 
 Both restic repos need `restic init` run once (creates the on-disk `config` file, key hierarchy, etc.). Do this before enabling the daily backup:
@@ -131,8 +137,7 @@ Kept deliberately separate from `backup.sh` because the daily path can't reliabl
 ## Deploy
 
 ```bash
-export TELEGRAM_BOT_TOKEN=xxx
-export TELEGRAM_CHAT_ID=xxx
+export UTILITIES_BACKUP_HEALTHCHECKS_URL='https://hc-ping.com/<uuid>'   # no trailing slash
 export RESTIC_PASSWORD='...'
 docker compose up -d --build
 ```
@@ -141,7 +146,7 @@ docker compose up -d --build
 
 ## Test
 
-Run the backup script immediately without waiting for 04:00:
+Run the backup script immediately without waiting for 07:00:
 
 ```bash
 docker compose run --rm backup /backup.sh

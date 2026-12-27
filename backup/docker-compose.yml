@@ -109,6 +109,5 @@ services:
       # recovery mechanism). Store in Bitwarden, export in shell before
       # compose up.
       - RESTIC_PASSWORD=${RESTIC_PASSWORD:?RESTIC_PASSWORD env var is required — store plaintext in Bitwarden, losing it means all restic snapshots are unrecoverable}
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:?TELEGRAM_BOT_TOKEN env var is required}
-      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:?TELEGRAM_CHAT_ID env var is required}
+      - UTILITIES_BACKUP_HEALTHCHECKS_URL=${UTILITIES_BACKUP_HEALTHCHECKS_URL:?UTILITIES_BACKUP_HEALTHCHECKS_URL env var is required (https://hc-ping.com/<uuid>, no trailing slash)}
     restart: unless-stopped
