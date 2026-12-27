@@ -56,7 +56,12 @@ import httpx
 from elevenlabs import ElevenLabs
 from opencc import OpenCC
 
-STT_MODEL = "scribe_v2"
+# scribe_v3 — 27% fewer word errors than scribe_v2 on FLEURS per
+# ElevenLabs' own benchmark claim (verified 2026-12-24: model_id
+# accepted, same convert() call shape/params as v2 — diarize,
+# keyterms, timestamps_granularity all unchanged). v2 isn't deprecated,
+# this is a drop-in quality upgrade, not a forced migration.
+STT_MODEL = "scribe_v3"
 
 # Shared keyterms gist, user-maintained — every tab that biases
 # ElevenLabs recognition toward specific proper nouns (Meeting's batch

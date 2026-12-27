@@ -94,6 +94,16 @@ from transcribe import fetch_gist_keyterms, traditionalize
 
 STT_WS_URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime"
 
+# scribe_v3_live — 44% lower semantic WER than scribe_v2_realtime on
+# FLEURS per ElevenLabs' own benchmark claim (verified 2026-12-24: a
+# real websocket connect with this model_id returns the same
+# session_started shape as v2_realtime did; commit_strategy=vad and
+# keyterms both still apply unchanged — keyterms cap goes up from
+# 50 terms/20 chars to 100 terms/1000 chars total, not that we're
+# close to either). Used by both Lazy and Technical (technical_assistant
+# imports _ws_url from here).
+STT_REALTIME_MODEL = "scribe_v3_live"
+
 # Must match what the browser actually downsamples+sends (see the
 # Lazy tab's JS — reuses the same floatTo16BitPCM/downsampleTo helpers
 # the Record tab already has).
@@ -268,7 +278,7 @@ def _extract_text(response) -> str:
 
 async def _ws_url() -> str:
     params: list[tuple[str, str]] = [
-        ("model_id", "scribe_v2_realtime"),
+        ("model_id", STT_REALTIME_MODEL),
         ("audio_format", f"pcm_{SAMPLE_RATE}"),
         ("commit_strategy", "vad"),
     ]

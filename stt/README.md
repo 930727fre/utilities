@@ -2,7 +2,7 @@
 
 Upload an audio file → get a diarized transcript + ready-to-paste LLM correction prompt.
 
-Backend is **ElevenLabs Scribe v2**. History: started as `deepgram-transcribe` (Deepgram-backed), migrated backend to ElevenLabs (2026-11), then renamed the whole tool to `stt` since the old name named a vendor that's no longer in use. Directory, docker service/container name, and on-page title are now all `stt`, in sync. The standalone `utilities/recorder` tool was later absorbed in as the Record tab (below) and retired — favicon switched to 🎤 to match.
+Backend is **ElevenLabs Scribe v3** (batch tabs) / **Scribe v3 Live** (Lazy/Technical's realtime tabs) — upgraded 2026-12-24 from v2/v2 Realtime (27%/44% fewer word errors per ElevenLabs' own FLEURS benchmark claim; v2 isn't deprecated, this was an opportunistic quality upgrade, not a forced migration). History: started as `deepgram-transcribe` (Deepgram-backed), migrated backend to ElevenLabs (2026-11), then renamed the whole tool to `stt` since the old name named a vendor that's no longer in use. Directory, docker service/container name, and on-page title are now all `stt`, in sync. The standalone `utilities/recorder` tool was later absorbed in as the Record tab (below) and retired — favicon switched to 🎤 to match.
 
 Thin web wrapper (FastAPI + one static HTML file) around `transcribe.py`, which is also standalone runnable via `uv`. The Record tab is the one exception to "thin wrapper": it's fully client-side (Web Audio API → MP3 via [lamejs](https://github.com/zhuker/lamejs), loaded from a CDN — the only external script this app loads; every other tab has zero external deps), never calls the backend at all. Lazy and Technical are a different kind of exception — see their own sections below.
 
@@ -171,11 +171,12 @@ Writes `my_audio_correction_prompt.txt` next to the input. Same `ELEVENLABS_API_
 
 ## Model + language
 
-Hardcoded to ElevenLabs `scribe_v2` in `transcribe.py` (`STT_MODEL`). Two languages exposed: `zh-TW` (default) and `en`. Adding another language: extend `LANGUAGES` in `transcribe.py` (needs an ElevenLabs `language_code` + a speaker-segment label), add a case in `build_correction_prompt`, and add a button to both `.lang-select` blocks in `index.html`.
+Hardcoded to ElevenLabs `scribe_v3` in `transcribe.py` (`STT_MODEL`) for batch, `scribe_v3_live` in `lazy_assistant.py` (`STT_REALTIME_MODEL`) for Lazy/Technical's realtime sessions. Two languages exposed: `zh-TW` (default) and `en`. Adding another language: extend `LANGUAGES` in `transcribe.py` (needs an ElevenLabs `language_code` + a speaker-segment label), add a case in `build_correction_prompt`, and add a button to both `.lang-select` blocks in `index.html`.
 
-## Parameters not currently wired up (ElevenLabs Scribe v2 supports these)
+## Parameters not currently wired up (ElevenLabs Scribe v3 supports these)
 
-- **`keyterms`** — bias list of proper nouns / jargon (up to 1000 terms/50 chars each on batch, 50 terms/20 chars on realtime). Meeting, Lazy, and Technical all use this now (see `transcribe.fetch_gist_keyterms` — a shared gist-sourced "common" term list, fetched live with no redeploy needed to edit it); Fri seminar and Dictate still don't, since those don't currently have a name/jargon list worth biasing toward.
+- **`keyterms`** — bias list of proper nouns / jargon (up to 1000 terms/50 chars each on batch, 100 terms/1000 chars total on realtime — v3 Live's realtime cap, up from v2 Realtime's 50/20). Meeting, Lazy, and Technical all use this now (see `transcribe.fetch_gist_keyterms` — a shared gist-sourced "common" term list, fetched live with no redeploy needed to edit it); Fri seminar and Dictate still don't, since those don't currently have a name/jargon list worth biasing toward.
+- **`numbers_format` / `infer_speaker_names` / `secondary_language_codes`** — new in v3's batch model (digits vs words for numbers, inferring speaker names from the conversation itself instead of generic "Speaker N" labels, mixed-language audio hinting). Not wired up yet — `infer_speaker_names` in particular could be a nice upgrade for Meeting's speaker labels, worth a look later.
 - **`use_multi_channel`** — if a recording has one speaker per audio channel (e.g. a Zoom per-participant export), this diarizes by channel instead of ML-guessing — much more accurate when available.
 - **`tag_audio_events`** — currently forced `False`. If enabled, tags laughter/applause/etc. inline as `(laughter)` — would need UI + correction-prompt handling to not look like noise.
 - **`diarization_threshold`** (0.1–0.4, only applies when `num_speakers` is unset) — tunes auto-detect sensitivity. Not exposed; default has been fine so far.
