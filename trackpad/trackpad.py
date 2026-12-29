@@ -164,15 +164,14 @@ def scroll(dy: float, dx: float) -> None:
         speed = math.hypot(dx, dy) / dt
         gain = min(SCROLL_BASE + SCROLL_ACCEL * speed, SCROLL_MAX)
     _last_scroll_time = now
-    # Wheel Y positive = scroll up (content moves down). Phone swipe
-    # down (touch dy > 0) should scroll document down = wheel negative,
-    # so we flip the sign. Same story for X.
+    # Natural scrolling: content follows the fingers. Wheel Y positive
+    # moves content down, same sign as touch dy. Same for X.
     ev = Quartz.CGEventCreateScrollWheelEvent(
         None,
         Quartz.kCGScrollEventUnitPixel,
         2,
-        int(-dy * gain),
-        int(-dx * gain),
+        int(dy * gain),
+        int(dx * gain),
     )
     Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
 
@@ -199,8 +198,8 @@ async def _run_momentum(vx: float, vy: float) -> None:
                 None,
                 Quartz.kCGScrollEventUnitPixel,
                 2,
-                int(-dy),
-                int(-dx),
+                int(dy),
+                int(dx),
             )
             Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
             vx *= MOMENTUM_DECAY
