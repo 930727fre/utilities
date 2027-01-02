@@ -9,7 +9,8 @@
 
 Serves the sibling index.html and a WebSocket endpoint (/ws) on the
 same port. Phone Safari connects, touch events → synthetic mouse
-events via Quartz.
+events via Quartz. A second "remote" mode on the phone sends four fixed
+keys instead: left, right, space, and lock screen.
 
 macOS Accessibility permission is REQUIRED for the Python interpreter
 (System Settings → Privacy & Security → Accessibility). Without it,
@@ -151,6 +152,29 @@ def _click(button: int) -> None:
         Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
 
 
+# Remote-mode actions: name → (virtual keycode, modifier flags). This is
+# a whitelist on purpose — the client sends an action name, never a raw
+# keycode, so the socket can't be used to type arbitrary keys. Flags are
+# always set explicitly so a modifier held on the Mac can't leak in;
+# arrows carry the NumericPad + Fn bits real hardware arrows have.
+_ARROW_FLAGS = Quartz.kCGEventFlagMaskNumericPad | Quartz.kCGEventFlagMaskSecondaryFn
+KEY_ACTIONS = {
+    "left": (123, _ARROW_FLAGS),
+    "right": (124, _ARROW_FLAGS),
+    "space": (49, 0),
+    # Ctrl+Cmd+Q, the macOS Lock Screen shortcut (12 = Q).
+    "lock": (12, Quartz.kCGEventFlagMaskControl | Quartz.kCGEventFlagMaskCommand),
+}
+
+
+def press_key(action: str) -> None:
+    keycode, flags = KEY_ACTIONS[action]
+    for is_down in (True, False):
+        ev = Quartz.CGEventCreateKeyboardEvent(None, keycode, is_down)
+        Quartz.CGEventSetFlags(ev, flags)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+
+
 _last_scroll_time: float | None = None
 
 
@@ -233,6 +257,9 @@ async def websocket_handler(req):
             except json.JSONDecodeError:
                 continue
             kind = data.get("t")
+            if kind == "ping":
+                await ws.send_json({"t": "pong", "ts": data.get("ts")})
+                continue
             # Any user-initiated event kills in-flight momentum, matching
             # native trackpad behaviour where touching the surface again
             # stops the coast. scroll_end starts a new momentum run so
@@ -243,6 +270,11 @@ async def websocket_handler(req):
             elif kind == "click":
                 cancel_momentum()
                 _click(1 if data.get("b") == "right" else 0)
+            elif kind == "key":
+                action = data.get("k")
+                if isinstance(action, str) and action in KEY_ACTIONS:
+                    cancel_momentum()
+                    press_key(action)
             elif kind == "scroll":
                 cancel_momentum()
                 scroll(float(data.get("dy", 0)), float(data.get("dx", 0)))

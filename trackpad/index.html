@@ -43,13 +43,72 @@
     line-height: 1.6;
     color: #444;
   }
+
+  /* Remote mode. Sits below the status bar; #status stays visible so a
+     dropped connection is noticeable here too. */
+  #remote {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 36px);
+    bottom: env(safe-area-inset-bottom);
+    left: env(safe-area-inset-left);
+    right: env(safe-area-inset-right);
+    padding: 12px;
+    display: none;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 56px 3fr 2fr;
+    gap: 12px;
+  }
+  body.remote #remote { display: grid; }
+  body.remote #hint { display: none; }
+  #remote button {
+    position: relative;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: #1c1c1e;
+    color: #ddd;
+    font: inherit;
+    font-size: 20px;
+    touch-action: none;
+  }
+  #remote button svg { width: 72px; height: 72px; pointer-events: none; }
+  #remote .small { width: 112px; font-size: 15px; border-radius: 14px; color: #aaa; }
+  #remote .small span { position: relative; }
+  #remote [data-act="lock"] { justify-self: end; }
+  #remote [data-act="space"] { grid-column: 1 / -1; }
+  #remote button.down { background: #0a84ff; color: #fff; }
+  #remote button.fail { background: #b3261e; color: #fff; }
+  /* Lock fills left-to-right while held; duration matches LOCK_HOLD_MS. */
+  #remote [data-act="lock"]::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #ff9f0a;
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  #remote [data-act="lock"].holding { color: #fff; }
+  #remote [data-act="lock"].holding::before {
+    transform: scaleX(1);
+    transition: transform 500ms linear;
+  }
 </style>
 </head>
 <body>
 <div id="status">connecting…</div>
 <div id="hint">
   1 finger drag → move · tap → click<br>
-  2 finger tap → right-click · 2 finger drag → scroll
+  2 finger tap → right-click · 2 finger drag → scroll<br>
+  3 finger swipe up → remote
+</div>
+<div id="remote">
+  <button class="small" data-act="mouse"><span>回滑鼠</span></button>
+  <button class="small" data-act="lock"><span>按住鎖定</span></button>
+  <button data-act="left" aria-label="向左"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+  <button data-act="right" aria-label="向右"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  <button data-act="space">Space</button>
 </div>
 <script>
 (() => {
@@ -66,10 +125,14 @@
   }
   connect();
 
+  // Returns whether the message actually went out, so remote buttons can
+  // show a failed press instead of pretending it worked.
   function send(obj) {
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(obj));
+      return true;
     }
+    return false;
   }
 
   // Motion / touch below TAP_MOVE_PX (across the whole gesture) counts
@@ -96,7 +159,94 @@
   let peakFingers = 0;
   let didMove = false;
   let scrollLast = null;
+  let scrollStart = null;   // centroid when the 2-finger gesture began
   let scrollSamples = [];   // [{x, y, t}] centroids over the last VEL_WINDOW_MS
+
+  // ---- Modes -------------------------------------------------------
+  // 'mouse' is the trackpad; 'remote' shows the four-button remote.
+  // Three-finger swipe up enters remote, the on-screen button leaves it.
+  const SWIPE_PX = 60;
+  // Keep in sync with the 500ms CSS transition on the lock button.
+  const LOCK_HOLD_MS = 500;
+  let mode = 'mouse';
+  // Switching happens while fingers are still down. Until they have all
+  // lifted, ignore them — otherwise they'd press a remote button on the
+  // way in, or left-click the Mac on the way out.
+  let waitForLift = false;
+  // Set once a third finger lands; the rest of that gesture can only be
+  // a mode swipe, never a scroll or a click.
+  let threeFinger = false;
+
+  function setMode(m) {
+    mode = m;
+    waitForLift = true;
+    document.body.classList.toggle('remote', m === 'remote');
+  }
+
+  function resetGesture() {
+    didMove = false;
+    peakFingers = 0;
+    scrollLast = null;
+    scrollStart = null;
+    scrollSamples = [];
+    threeFinger = false;
+    waitForLift = false;
+  }
+
+  function beginThreeFinger() {
+    threeFinger = true;
+    scrollLast = null;
+    scrollSamples = [];
+    // Re-anchor every finger so travel is measured from this moment.
+    for (const s of touches.values()) { s.swipeX = s.x; s.swipeY = s.y; }
+  }
+
+  function checkSwipeUp() {
+    if (touches.size < 3) return;
+    let dx = 0, dy = 0;
+    for (const s of touches.values()) { dx += s.x - s.swipeX; dy += s.y - s.swipeY; }
+    dx /= touches.size;
+    dy /= touches.size;
+    if (dy < -SWIPE_PX && -dy > Math.abs(dx)) setMode('remote');
+  }
+
+  // ---- Remote buttons ----------------------------------------------
+  const pressed = new Map();   // touch id → {el, timer}
+
+  function flash(el, cls) {
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), 200);
+  }
+
+  function pressButton(id, el) {
+    const act = el.dataset.act;
+    if (act === 'mouse') { setMode('mouse'); return; }
+    if (act === 'lock') {
+      el.classList.add('holding');
+      const timer = setTimeout(() => {
+        el.classList.remove('holding');
+        flash(el, send({ t: 'key', k: 'lock' }) ? 'down' : 'fail');
+      }, LOCK_HOLD_MS);
+      pressed.set(id, { el, timer });
+      return;
+    }
+    // Fires on touch-down, exactly once per press (no auto-repeat).
+    el.classList.add(send({ t: 'key', k: act }) ? 'down' : 'fail');
+    pressed.set(id, { el });
+  }
+
+  function releaseButton(id) {
+    const p = pressed.get(id);
+    if (!p) return;
+    pressed.delete(id);
+    if (p.timer) {
+      clearTimeout(p.timer);
+      p.el.classList.remove('holding');
+    } else {
+      // Linger briefly so even a very quick tap is visible.
+      setTimeout(() => p.el.classList.remove('down', 'fail'), 120);
+    }
+  }
 
   function centroid() {
     let sx = 0, sy = 0, n = 0;
@@ -134,15 +284,34 @@
 
   document.addEventListener('touchstart', e => {
     e.preventDefault();
+    // Every finger on screen is new, so anything still tracked is stale
+    // (iOS can swallow a touchend during system gestures). Start clean
+    // rather than count ghost fingers.
+    if (e.touches.length === e.changedTouches.length && touches.size) {
+      for (const id of touches.keys()) releaseButton(id);
+      touches.clear();
+      resetGesture();
+    }
     for (const t of e.changedTouches) {
       touches.set(t.identifier, {
         startX: t.clientX, startY: t.clientY,
         x: t.clientX, y: t.clientY,
       });
     }
+    if (waitForLift) return;
+    if (mode === 'remote') {
+      for (const t of e.changedTouches) {
+        const el = t.target.closest && t.target.closest('[data-act]');
+        if (el) pressButton(t.identifier, el);
+      }
+      return;
+    }
     peakFingers = Math.max(peakFingers, touches.size);
-    if (touches.size >= 2) {
+    if (threeFinger || touches.size >= 3) {
+      beginThreeFinger();
+    } else if (touches.size >= 2) {
       scrollLast = centroid();
+      scrollStart = scrollLast;
       scrollSamples = [];
       pushScrollSample(scrollLast);
     }
@@ -156,6 +325,8 @@
       s.x = t.clientX;
       s.y = t.clientY;
     }
+    if (waitForLift || mode === 'remote') return;
+    if (threeFinger) { checkSwipeUp(); return; }
     if (touches.size === 1 && peakFingers < 2) {
       // Only produce cursor moves for a genuine 1-finger gesture. If
       // peakFingers already hit 2 in this gesture (mid-scroll one
@@ -179,24 +350,32 @@
       const rdx = c.x - scrollLast.x, rdy = c.y - scrollLast.y;
       scrollLast = c;
       pushScrollSample(c);
-      if (rdx * rdx + rdy * rdy > 4) didMove = true;
+      // Per-event jump OR total travel: a slow scroll moves under 2px per
+      // event, so without the second test it would end as a right-click.
+      const tdx = c.x - scrollStart.x, tdy = c.y - scrollStart.y;
+      if (rdx * rdx + rdy * rdy > 4
+          || tdx * tdx + tdy * tdy > TAP_MOVE_PX * TAP_MOVE_PX) didMove = true;
       if (rdx || rdy) send({ t: 'scroll', dy: rdy, dx: rdx });
     }
   }, { passive: false });
 
   document.addEventListener('touchend', e => {
     e.preventDefault();
-    for (const t of e.changedTouches) touches.delete(t.identifier);
+    for (const t of e.changedTouches) {
+      touches.delete(t.identifier);
+      releaseButton(t.identifier);
+    }
+    if (waitForLift || mode === 'remote' || threeFinger) {
+      if (touches.size === 0) resetGesture();
+      return;
+    }
     if (touches.size === 0) {
       if (!didMove) {
         send({ t: 'click', b: peakFingers >= 2 ? 'right' : 'left' });
       } else {
         maybeSendScrollEnd();
       }
-      didMove = false;
-      peakFingers = 0;
-      scrollLast = null;
-      scrollSamples = [];
+      resetGesture();
     } else if (touches.size < 2) {
       // Dropped out of 2-finger scroll but 1 finger still down. No
       // reset needed for the leftover finger — the peakFingers gate
@@ -209,17 +388,33 @@
   }, { passive: false });
 
   document.addEventListener('touchcancel', e => {
-    for (const t of e.changedTouches) touches.delete(t.identifier);
-    if (touches.size === 0) {
-      didMove = false;
-      peakFingers = 0;
-      scrollLast = null;
-      scrollSamples = [];
+    for (const t of e.changedTouches) {
+      touches.delete(t.identifier);
+      releaseButton(t.identifier);
     }
+    if (touches.size === 0) resetGesture();
   }, { passive: false });
 
   // Kill Safari's two-finger pinch-zoom on the pad.
   document.addEventListener('gesturestart', e => e.preventDefault());
+
+  let rtts = [], lastPing = 0;
+  document.addEventListener('touchmove', () => {
+    const now = performance.now();
+    if (!ws || now - lastPing < 100) return;
+    lastPing = now;
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.t !== 'pong') return;
+      rtts.push(performance.now() - m.ts);
+      if (rtts.length < 20) return;
+      rtts.sort((a, b) => a - b);
+      status.textContent =
+        `來回延遲 中位 ${rtts[10].toFixed(0)} / 最差 ${rtts[19].toFixed(0)} ms`;
+      rtts = [];
+    };
+    send({ t: 'ping', ts: now });
+  }, { passive: true });
 })();
 </script>
 </body>
